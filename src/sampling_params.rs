@@ -12,7 +12,6 @@ fn default_max_tokens() -> i64 {
     DEFAULT_MAX_TOKENS
 }
 
-// For serde: avoid emitting fields when at their defaults
 #[inline]
 fn is_default_temperature(t: &f64) -> bool {
     *t == DEFAULT_TEMPERATURE
@@ -40,13 +39,11 @@ pub struct SamplingParams {
     )]
     pub max_tokens: i64,
 
-    // default = false for bool; skip if false to shrink payloads
     #[serde(default, skip_serializing_if = "is_false")]
     pub ignore_eos: bool,
 }
 
 impl SamplingParams {
-    /// Panics in debug if invalid; zero overhead in release builds.
     #[inline]
     pub fn new(temperature: f64, max_tokens: i64, ignore_eos: bool) -> Self {
         debug_assert!(
@@ -60,7 +57,6 @@ impl SamplingParams {
         }
     }
 
-    /// Fallible constructor that **never** panics.
     #[inline]
     pub fn try_new(
         temperature: f64,
