@@ -1,5 +1,5 @@
 use crate::sampling_params::SamplingParams;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use std::ops::Index;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -27,18 +27,37 @@ pub struct Sequence {
     pub ignore_eos: bool,
 }
 
+pub trait SequenceLike {
+    // Associated const declared in the trait
+    const BLOCK_SIZE: usize;
+
+    // Behavior surface (no `pub` here)
+    fn len(&self) -> usize;
+    fn is_empty(&self) -> bool;
+    fn is_finished(&self) -> bool;
+    fn num_completion_tokens(&self) -> usize;
+    fn prompt_token_ids(&self) -> &[u32];
+    fn completion_token_ids(&self) -> &[u32];
+    fn num_cached_blocks(&self) -> usize;
+    fn last_block_num_tokens(&self) -> usize;
+    fn block(&self, i: usize) -> &[u32];
+    fn append_token(&mut self, token_id: u32);
+}
+
 impl Sequence {
-    const BLOCK_SIZE: usize = 256;
+    pub const BLOCK_SIZE: usize = 256;
 
     pub fn new(token_ids: Vec<u32>, sampling_params: Option<SamplingParams>) -> Self {
+        assert!(!token_ids.is_empty(), "token_ids cannot be empty");
+
         let params = sampling_params.unwrap_or_default();
-        let last_token = *token_ids.last().expect("token_ids cannot be empty");
+        let last_token = *token_ids.last().unwrap();
         let num_tokens = token_ids.len();
 
         Self {
             seq_id: COUNTER.fetch_add(1, Ordering::Relaxed),
             status: SequenceStatus::WAITING,
-            token_ids: token_ids.clone(), // equivalent to copy()
+            token_ids,
             last_token,
             num_tokens,
             num_prompt_tokens: num_tokens,
@@ -49,51 +68,73 @@ impl Sequence {
             ignore_eos: params.ignore_eos,
         }
     }
+}
 
-    pub fn len(&self) -> usize {
+impl SequenceLike for Sequence {
+    const BLOCK_SIZE: usize = Sequence::BLOCK_SIZE;
+
+    #[inline]
+    fn len(&self) -> usize {
         self.num_tokens
     }
 
-    pub fn is_empty(&self) -> bool {
+    #[inline]
+    fn is_empty(&self) -> bool {
         self.num_tokens == 0
     }
 
-    pub fn is_finished(&self) -> bool {
+    #[inline]
+    fn is_finished(&self) -> bool {
         self.status == SequenceStatus::FINISHED
     }
 
-    pub fn num_completion_tokens(&self) -> usize {
-        self.num_tokens - self.num_prompt_tokens
+    #[inline]
+    fn num_completion_tokens(&self) -> usize {
+        self.num_tokens.saturating_sub(self.num_prompt_tokens)
     }
 
-    pub fn prompt_token_ids(&self) -> &[u32] {
+    #[inline]
+    fn prompt_token_ids(&self) -> &[u32] {
         &self.token_ids[..self.num_prompt_tokens]
     }
 
-    pub fn completion_token_ids(&self) -> &[u32] {
+    #[inline]
+    fn completion_token_ids(&self) -> &[u32] {
         &self.token_ids[self.num_prompt_tokens..]
     }
 
-    pub fn num_cached_blocks(&self) -> usize {
+    #[inline]
+    fn num_cached_blocks(&self) -> usize {
         self.num_cached_tokens / Self::BLOCK_SIZE
     }
 
-    pub fn num_blocks(&self) -> usize {
-        (self.num_tokens + Self::BLOCK_SIZE - 1) / Self::BLOCK_SIZE
+    #[inline]
+    fn last_block_num_tokens(&self) -> usize {
+        let nb = if self.num_tokens == 0 {
+            0
+        } else {
+            (self.num_tokens + Self::BLOCK_SIZE - 1) / Self::BLOCK_SIZE
+        };
+        if nb == 0 {
+            0
+        } else {
+            self.num_tokens - (nb - 1) * Self::BLOCK_SIZE
+        }
     }
 
-    pub fn last_block_num_tokens(&self) -> usize {
-        self.num_tokens - (self.num_blocks() - 1) * Self::BLOCK_SIZE
-    }
-
-    pub fn block(&self, i: usize) -> &[u32] {
-        assert!(i < self.num_blocks(), "Block index out of bounds");
+    fn block(&self, i: usize) -> &[u32] {
+        let nb = if self.num_tokens == 0 {
+            0
+        } else {
+            (self.num_tokens + Self::BLOCK_SIZE - 1) / Self::BLOCK_SIZE
+        };
+        assert!(i < nb, "Block index out of bounds");
         let start = i * Self::BLOCK_SIZE;
         let end = ((i + 1) * Self::BLOCK_SIZE).min(self.token_ids.len());
         &self.token_ids[start..end]
     }
 
-    pub fn append_token(&mut self, token_id: u32) {
+    fn append_token(&mut self, token_id: u32) {
         self.token_ids.push(token_id);
         self.last_token = token_id;
         self.num_tokens += 1;
@@ -121,7 +162,9 @@ impl Serialize for Sequence {
         tuple.serialize_element(&self.num_cached_tokens)?;
         tuple.serialize_element(&self.block_table)?;
 
-        if self.num_completion_tokens() == 0 {
+        // Compute directly to avoid relying on trait method dispatch here
+        let num_completion = self.num_tokens.saturating_sub(self.num_prompt_tokens);
+        if num_completion == 0 {
             tuple.serialize_element(&self.token_ids)?;
         } else {
             tuple.serialize_element(&self.last_token)?;
