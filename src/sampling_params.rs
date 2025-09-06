@@ -1,8 +1,21 @@
-#[derive(Debug, Clone)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 pub struct SamplingParams {
+    #[serde(default = "default_temperature")]
     pub temperature: f64,
+    #[serde(default = "default_max_tokens")]
     pub max_tokens: i64,
+    #[serde(default)]
     pub ignore_eos: bool,
+}
+
+fn default_temperature() -> f64 {
+    1.0
+}
+
+fn default_max_tokens() -> i64 {
+    64
 }
 
 impl SamplingParams {
@@ -23,6 +36,6 @@ impl SamplingParams {
 
 impl Default for SamplingParams {
     fn default() -> Self {
-        Self::new(1.0, 64, false)
+        Self::new(default_temperature(), default_max_tokens(), false)
     }
 }

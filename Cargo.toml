@@ -4,3 +4,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+# Utilities
+anyhow = "1.0.98"
+log = "0.4.27"
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1.0.140"
+xxhash-rust = { version = "0.8.10", features = ["xxh64"] }
+thiserror = "2.0.12"
+rayon = "1.11"
+
+# Async & Concurrency
+tokio = { version = "1", features = ["full"] }
