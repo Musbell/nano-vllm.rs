@@ -18,6 +18,11 @@ fn default_max_tokens() -> i64 {
     64
 }
 
+trait SamplingParamsTrait {
+    fn new(temperature: f64, max_tokens: i64, ignore_eos: bool) -> Self;
+    fn post_init(&self);
+}
+
 impl SamplingParams {
     pub fn new(temperature: f64, max_tokens: i64, ignore_eos: bool) -> Self {
         let params = Self {
