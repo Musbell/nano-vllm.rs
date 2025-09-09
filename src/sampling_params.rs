@@ -1,45 +1,35 @@
-use serde::{Deserialize, Serialize};
+pub const DEFAULT_TEMPERATURE: f64 = 1.0;
+pub const DEFAULT_MAX_TOKENS: i64 = 64;
 
-const DEFAULT_TEMPERATURE: f64 = 1.0;
-const DEFAULT_MAX_TOKENS: i64 = 64;
-
-#[inline(always)]
-fn default_temperature() -> f64 {
+#[inline]
+pub const fn default_temperature() -> f64 {
     DEFAULT_TEMPERATURE
 }
-#[inline(always)]
-fn default_max_tokens() -> i64 {
+
+#[inline]
+pub const fn default_max_tokens() -> i64 {
     DEFAULT_MAX_TOKENS
 }
 
 #[inline]
-fn is_default_temperature(t: &f64) -> bool {
+pub const fn is_default_temperature(t: &f64) -> bool {
     *t == DEFAULT_TEMPERATURE
 }
+
 #[inline]
-fn is_default_max_tokens(n: &i64) -> bool {
+pub const fn is_default_max_tokens(n: &i64) -> bool {
     *n == DEFAULT_MAX_TOKENS
 }
+
 #[inline]
-fn is_false(b: &bool) -> bool {
+pub const fn is_false(b: &bool) -> bool {
     !*b
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SamplingParams {
-    #[serde(
-        default = "default_temperature",
-        skip_serializing_if = "is_default_temperature"
-    )]
     pub temperature: f64,
-
-    #[serde(
-        default = "default_max_tokens",
-        skip_serializing_if = "is_default_max_tokens"
-    )]
     pub max_tokens: i64,
-
-    #[serde(default, skip_serializing_if = "is_false")]
     pub ignore_eos: bool,
 }
 
@@ -58,29 +48,18 @@ impl SamplingParams {
     }
 
     #[inline]
-    pub fn try_new(
-        temperature: f64,
-        max_tokens: i64,
-        ignore_eos: bool,
-    ) -> Result<Self, &'static str> {
-        if temperature <= 1e-10 {
-            return Err("temperature must be > 0 (greedy sampling not permitted)");
+    pub const fn defaults() -> Self {
+        Self {
+            temperature: DEFAULT_TEMPERATURE,
+            max_tokens: DEFAULT_MAX_TOKENS,
+            ignore_eos: false,
         }
-        Ok(Self {
-            temperature,
-            max_tokens,
-            ignore_eos,
-        })
     }
 }
 
 impl Default for SamplingParams {
     #[inline]
     fn default() -> Self {
-        Self {
-            temperature: DEFAULT_TEMPERATURE,
-            max_tokens: DEFAULT_MAX_TOKENS,
-            ignore_eos: false,
-        }
+        Self::defaults()
     }
 }
