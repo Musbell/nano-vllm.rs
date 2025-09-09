@@ -1,6 +1,7 @@
 use nohash_hasher::BuildNoHashHasher;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
+use xxhash_rust::xxh3::xxh3_64;
 
 type FastMap<K, V> = FxHashMap<K, V>;
 type NoHashMap<K, V> = std::collections::HashMap<K, V, BuildNoHashHasher>;
@@ -75,5 +76,23 @@ impl BlockManager {
     #[inline]
     pub const fn defaults() -> Self {
         Self {}
+    }
+
+    pub fn compute_hash(prefix: Option<u64>, token_ids: &[u64]) -> u64 {
+        let bytes: &[u8] = unsafe {
+            std::slice::from_raw_parts(
+                token_ids.as_ptr() as *const u8,
+                token_ids.len() * std::mem::size_of::<u64>(),
+            )
+        };
+
+        if let Some(pref) = prefix {
+            let mut data = Vec::with_capacity(8 + bytes.len());
+            data.extend_from_slice(&pref.to_le_bytes());
+            data.extend_from_slice(bytes);
+            xxh3_64(&data)
+        } else {
+            xxh3_64(bytes)
+        }
     }
 }
