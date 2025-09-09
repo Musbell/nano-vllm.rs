@@ -3,6 +3,8 @@ const DEFAULT_HASH: i64 = -1;
 
 trait BlockTrait {
     fn new(block_id: i64) -> Self;
+    fn update(&self, hash: i64, token_ids: Vec<i64>);
+    fn reset(&self);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +40,17 @@ impl BlockTrait for Block {
             block_id,
             ..Default::default()
         }
+    }
+
+    fn update(&self, hash: i64, token_ids: Vec<i64>) {
+        self.hash = hash;
+        self.token_ids = token_ids;
+    }
+
+    fn reset(&self) {
+        self.ref_count = 1;
+        self.hash = DEFAULT_HASH;
+        self.token_ids = Vec::new();
     }
 }
 
