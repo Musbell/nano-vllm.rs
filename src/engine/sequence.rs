@@ -62,7 +62,6 @@ impl Sequence {
         }
     }
 
-    // --- Small accessors (inline is fine here) ---
     #[inline]
     pub fn id(&self) -> u64 {
         self.seq_id
@@ -151,7 +150,6 @@ impl SequenceLike for Sequence {
     }
 
     fn append_token(&mut self, token_id: u32) {
-        // (Optionally enforce max_tokens/ignore_eos here)
         self.token_ids.push(token_id);
     }
 }
