@@ -1,15 +1,22 @@
+use nohash_hasher::BuildNoHashHasher;
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::VecDeque;
+
+type FastMap<K, V> = FxHashMap<K, V>;
+type NoHashMap<K, V> = std::collections::HashMap<K, V, BuildNoHashHasher>;
+
 const DEFAULT_REF_COUNT: i64 = 0;
 const DEFAULT_HASH: i64 = -1;
 
-trait BlockTrait {
-    fn new(block_id: i64) -> Self;
+pub trait BlockTrait {
+    fn new(block_id: usize) -> Self;
     fn update(&self, hash: i64, token_ids: Vec<i64>);
     fn reset(&self);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Block {
-    block_id: i64,
+pub struct Block {
+    block_id: usize,
     ref_count: i64,
     hash: i64,
     token_ids: Vec<i64>,
@@ -35,7 +42,7 @@ impl Default for Block {
 
 impl BlockTrait for Block {
     #[inline]
-    fn new(block_id: i64) -> Self {
+    fn new(block_id: usize) -> Self {
         Self {
             block_id,
             ..Default::default()
@@ -54,4 +61,19 @@ impl BlockTrait for Block {
     }
 }
 
-struct BlockManager {}
+pub struct BlockManager {
+    pub block_size: usize,
+    pub blocks: Vec<Block>,
+    pub hash_to_block_id: FastMap<i64, usize>,
+    pub free_block_ids: VecDeque<usize>,
+    pub used_block_ids: FxHashSet<usize>,
+}
+
+impl BlockManager {
+    const BLOCK_SIZE: usize;
+
+    #[inline]
+    pub const fn defaults() -> Self {
+        Self {}
+    }
+}
