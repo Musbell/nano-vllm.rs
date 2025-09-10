@@ -109,12 +109,92 @@ impl BlockManager {
 
         self.blocks[block_id].reset();
 
-        if let Some(pos) = self.free_block_ids.par_iter().position(|&x| x == block_id) {
+        if let Some(pos) = self
+            .free_block_ids
+            .par_iter()
+            .position_any(|&x| x == block_id)
+        {
             self.free_block_ids.remove(pos);
         }
 
         self.used_block_ids.insert(block_id);
 
         &mut self.blocks[block_id]
+    }
+
+    pub fn initialize_blocks(&mut self, num_blocks: usize) {
+        self.blocks = (0..num_blocks).map(Block::new).collect();
+        self.free_block_ids = (0..num_blocks).collect();
+        self.used_block_ids = FxHashSet::default();
+        self.hash_to_block_id = FastMap::default();
+    }
+
+    pub fn num_total_blocks(&self) -> usize {
+        self.blocks.len()
+    }
+
+    pub fn num_free_blocks(&self) -> usize {
+        self.free_block_ids.len()
+    }
+
+    pub fn num_used_blocks(&self) -> usize {
+        self.used_block_ids.len()
+    }
+
+    pub fn allocate_block_from_pool(&mut self) -> Option<&mut Block> {
+        if let Some(block_id) = self.free_block_ids.pop_front() {
+            self.used_block_ids.insert(block_id);
+            Some(&mut self.blocks[block_id])
+        } else {
+            None
+        }
+    }
+
+    pub fn get_block(&self, block_id: usize) -> Option<&Block> {
+        self.blocks.get(block_id)
+    }
+
+    pub fn add_hash_mapping(&mut self, hash: i64, block_id: usize) {
+        self.hash_to_block_id.insert(hash, block_id);
+    }
+
+    pub fn find_block_by_hash(&self, hash: i64) -> Option<usize> {
+        self.hash_to_block_id.get(&hash).copied()
+    }
+
+    pub fn deallocate_block(&mut self, block_id: usize) {
+        if self.used_block_ids.remove(&block_id) {
+            self.free_block_ids.push_back(block_id);
+        }
+    }
+
+    pub fn get_block_mut(&mut self, block_id: usize) -> Option<&mut Block> {
+        self.blocks.get_mut(block_id)
+    }
+}
+
+impl Block {
+    pub fn block_id(&self) -> usize {
+        self.block_id
+    }
+
+    pub fn ref_count(&self) -> i64 {
+        self.ref_count
+    }
+
+    pub fn token_ids(&self) -> &Vec<i64> {
+        &self.token_ids
+    }
+
+    pub fn hash(&self) -> i64 {
+        self.hash
+    }
+
+    pub fn increment_ref_count(&mut self) {
+        self.ref_count += 1;
+    }
+
+    pub fn decrement_ref_count(&mut self) {
+        self.ref_count -= 1;
     }
 }
