@@ -1,3 +1,4 @@
+use super::sequence::Sequence;
 use nohash_hasher::BuildNoHashHasher;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -120,5 +121,14 @@ impl BlockManager {
         self.used_block_ids.insert(block_id);
 
         &mut self.blocks[block_id]
+    }
+
+    fn deallocate_block(&mut self, block_id: usize) {
+        assert!(
+            self.blocks[block_id].ref_count == 0,
+            "Block is already in use"
+        );
+        self.used_block_ids.remove(&block_id);
+        self.free_block_ids.push_back(block_id);
     }
 }
