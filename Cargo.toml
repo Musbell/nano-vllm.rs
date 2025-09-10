@@ -17,3 +17,11 @@ rustc-hash = "2.0"
 
 # Async & Concurrency
 tokio = { version = "1", features = ["full"] }
+
+[lib]
+name = "nano_vllm_rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nano-vllm-rs"
+path = "src/main.rs"

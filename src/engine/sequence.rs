@@ -160,3 +160,398 @@ impl Index<usize> for Sequence {
         &self.token_ids[index]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Comprehensive unit tests for the sequence module.
+    //!
+    //! This test suite covers:
+    //! - SequenceStatus enum functionality and equality
+    //! - Sequence struct construction and validation
+    //! - All getter methods and field access
+    //! - SequenceLike trait implementation and all methods
+    //! - Block-based operations and calculations
+    //! - Token manipulation and indexing
+    //! - Atomic ID generation and uniqueness
+    //! - Edge cases and boundary conditions
+    //! - Error handling for invalid operations
+
+    use super::*;
+    use crate::sampling_params::SamplingParams;
+
+    #[test]
+    fn test_sequence_status_variants() {
+        let waiting = SequenceStatus::Waiting;
+        let running = SequenceStatus::Running;
+        let finished = SequenceStatus::Finished;
+
+        assert_eq!(waiting, SequenceStatus::Waiting);
+        assert_eq!(running, SequenceStatus::Running);
+        assert_eq!(finished, SequenceStatus::Finished);
+
+        assert_ne!(waiting, running);
+        assert_ne!(running, finished);
+        assert_ne!(waiting, finished);
+    }
+
+    #[test]
+    fn test_sequence_status_debug() {
+        let status = SequenceStatus::Running;
+        let debug_str = format!("{:?}", status);
+        assert_eq!(debug_str, "Running");
+    }
+
+    #[test]
+    fn test_sequence_status_clone_copy() {
+        let original = SequenceStatus::Finished;
+        let cloned = original.clone();
+        let copied = original;
+
+        assert_eq!(original, cloned);
+        assert_eq!(original, copied);
+        assert_eq!(cloned, copied);
+    }
+
+    #[test]
+    fn test_sequence_new_with_default_params() {
+        let token_ids = vec![1, 2, 3, 4, 5];
+        let sequence = Sequence::new(token_ids.clone(), None);
+
+        assert_eq!(sequence.len(), 5);
+        assert_eq!(sequence.status(), SequenceStatus::Waiting);
+        assert_eq!(sequence.temperature(), 1.0); // DEFAULT_TEMPERATURE
+        assert_eq!(sequence.max_tokens(), 64); // DEFAULT_MAX_TOKENS
+        assert_eq!(sequence.ignore_eos(), false);
+        assert_eq!(sequence.prompt_token_ids(), &token_ids);
+        assert_eq!(sequence.completion_token_ids(), &[] as &[u32]);
+    }
+
+    #[test]
+    fn test_sequence_new_with_custom_params() {
+        let token_ids = vec![10, 20, 30];
+        let params = SamplingParams::new(0.8, 128, true);
+        let sequence = Sequence::new(token_ids.clone(), Some(params));
+
+        assert_eq!(sequence.len(), 3);
+        assert_eq!(sequence.temperature(), 0.8);
+        assert_eq!(sequence.max_tokens(), 128);
+        assert_eq!(sequence.ignore_eos(), true);
+        assert_eq!(sequence.prompt_token_ids(), &token_ids);
+    }
+
+    #[test]
+    fn test_sequence_unique_ids() {
+        let seq1 = Sequence::new(vec![1, 2], None);
+        let seq2 = Sequence::new(vec![3, 4], None);
+        let seq3 = Sequence::new(vec![5, 6], None);
+
+        assert_ne!(seq1.id(), seq2.id());
+        assert_ne!(seq2.id(), seq3.id());
+        assert_ne!(seq1.id(), seq3.id());
+
+        // IDs should be sequential
+        assert!(seq2.id() > seq1.id());
+        assert!(seq3.id() > seq2.id());
+    }
+
+    #[test]
+    #[should_panic(expected = "token_ids cannot be empty")]
+    fn test_sequence_new_with_empty_tokens() {
+        Sequence::new(vec![], None);
+    }
+
+    #[test]
+    fn test_sequence_basic_getters() {
+        let token_ids = vec![100, 200, 300];
+        let params = SamplingParams::new(1.5, 256, false);
+        let sequence = Sequence::new(token_ids, Some(params));
+
+        assert_eq!(sequence.temperature(), 1.5);
+        assert_eq!(sequence.max_tokens(), 256);
+        assert_eq!(sequence.ignore_eos(), false);
+        assert_eq!(sequence.status(), SequenceStatus::Waiting);
+    }
+
+    #[test]
+    fn test_sequence_last_token() {
+        let mut sequence = Sequence::new(vec![1, 2, 3], None);
+        assert_eq!(sequence.last_token(), Some(3));
+
+        sequence.append_token(4);
+        assert_eq!(sequence.last_token(), Some(4));
+
+        // Test with single token
+        let single_sequence = Sequence::new(vec![42], None);
+        assert_eq!(single_sequence.last_token(), Some(42));
+    }
+
+    #[test]
+    fn test_sequence_like_len_and_is_empty() {
+        let sequence = Sequence::new(vec![1, 2, 3, 4], None);
+        assert_eq!(sequence.len(), 4);
+        assert!(!sequence.is_empty());
+
+        let single_sequence = Sequence::new(vec![42], None);
+        assert_eq!(single_sequence.len(), 1);
+        assert!(!single_sequence.is_empty());
+    }
+
+    #[test]
+    fn test_sequence_like_is_finished() {
+        let sequence = Sequence::new(vec![1, 2, 3], None);
+        assert!(!sequence.is_finished());
+        assert_eq!(sequence.status(), SequenceStatus::Waiting);
+
+        // Since status is private, we can only test the initial state
+        // In a real implementation, there would be methods to change status
+    }
+
+    #[test]
+    fn test_sequence_like_completion_tokens() {
+        let token_ids = vec![1, 2, 3, 4, 5];
+        let mut sequence = Sequence::new(token_ids.clone(), None);
+
+        // Initially, all tokens are prompt tokens, no completion tokens
+        assert_eq!(sequence.num_completion_tokens(), 0);
+        assert_eq!(sequence.completion_token_ids(), &[] as &[u32]);
+
+        // Add some completion tokens
+        sequence.append_token(6);
+        sequence.append_token(7);
+
+        assert_eq!(sequence.num_completion_tokens(), 2);
+        assert_eq!(sequence.completion_token_ids(), &[6, 7]);
+        assert_eq!(sequence.prompt_token_ids(), &token_ids);
+    }
+
+    #[test]
+    fn test_sequence_like_blocks() {
+        // Test with tokens that fit exactly in blocks
+        let mut token_ids = Vec::new();
+        for i in 0..Sequence::BLOCK_SIZE * 2 {
+            token_ids.push(i as u32);
+        }
+        let sequence = Sequence::new(token_ids, None);
+
+        // Should have exactly 2 complete blocks
+        assert_eq!(sequence.block(0).len(), Sequence::BLOCK_SIZE);
+        assert_eq!(sequence.block(1).len(), Sequence::BLOCK_SIZE);
+
+        // Last block should be full
+        assert_eq!(sequence.last_block_num_tokens(), Sequence::BLOCK_SIZE);
+    }
+
+    #[test]
+    fn test_sequence_like_partial_blocks() {
+        // Test with tokens that don't fit exactly in blocks
+        let mut token_ids = Vec::new();
+        for i in 0..(Sequence::BLOCK_SIZE + 50) {
+            token_ids.push(i as u32);
+        }
+        let sequence = Sequence::new(token_ids, None);
+
+        // First block should be full
+        assert_eq!(sequence.block(0).len(), Sequence::BLOCK_SIZE);
+        // Second block should be partial
+        assert_eq!(sequence.block(1).len(), 50);
+        // Last block should have 50 tokens
+        assert_eq!(sequence.last_block_num_tokens(), 50);
+    }
+
+    #[test]
+    fn test_sequence_like_single_token_block() {
+        let sequence = Sequence::new(vec![42], None);
+        assert_eq!(sequence.block(0).len(), 1);
+        assert_eq!(sequence.last_block_num_tokens(), 1);
+    }
+
+    #[test]
+    fn test_sequence_like_cached_blocks() {
+        let sequence = Sequence::new(vec![1, 2, 3], None);
+        // Initially no cached tokens, so no cached blocks
+        assert_eq!(sequence.num_cached_blocks(), 0);
+    }
+
+    #[test]
+    fn test_sequence_like_block_boundary() {
+        // Test exactly at block boundary
+        let mut token_ids = Vec::new();
+        for i in 0..Sequence::BLOCK_SIZE {
+            token_ids.push(i as u32);
+        }
+        let sequence = Sequence::new(token_ids, None);
+
+        assert_eq!(sequence.block(0).len(), Sequence::BLOCK_SIZE);
+        assert_eq!(sequence.last_block_num_tokens(), Sequence::BLOCK_SIZE);
+    }
+
+    #[test]
+    #[should_panic(expected = "Block index out of bounds")]
+    fn test_sequence_like_block_out_of_bounds() {
+        let sequence = Sequence::new(vec![1, 2, 3], None);
+        sequence.block(1); // Should panic - only one partial block exists
+    }
+
+    #[test]
+    fn test_sequence_append_token() {
+        let mut sequence = Sequence::new(vec![1, 2, 3], None);
+        assert_eq!(sequence.len(), 3);
+
+        sequence.append_token(4);
+        assert_eq!(sequence.len(), 4);
+        assert_eq!(sequence.last_token(), Some(4));
+
+        sequence.append_token(5);
+        assert_eq!(sequence.len(), 5);
+        assert_eq!(sequence.last_token(), Some(5));
+
+        // Check completion tokens
+        assert_eq!(sequence.num_completion_tokens(), 2);
+        assert_eq!(sequence.completion_token_ids(), &[4, 5]);
+    }
+
+    #[test]
+    fn test_sequence_index() {
+        let token_ids = vec![10, 20, 30, 40, 50];
+        let sequence = Sequence::new(token_ids.clone(), None);
+
+        for (i, &expected) in token_ids.iter().enumerate() {
+            assert_eq!(sequence[i], expected);
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_sequence_index_out_of_bounds() {
+        let sequence = Sequence::new(vec![1, 2, 3], None);
+        let _ = sequence[10]; // Should panic
+    }
+
+    #[test]
+    fn test_sequence_block_size_constant() {
+        assert_eq!(Sequence::BLOCK_SIZE, 256);
+        assert_eq!(<Sequence as SequenceLike>::BLOCK_SIZE, 256);
+    }
+
+    #[test]
+    fn test_sequence_with_large_number_of_tokens() {
+        let mut token_ids = Vec::new();
+        for i in 0..1000 {
+            token_ids.push(i as u32);
+        }
+        let mut sequence = Sequence::new(token_ids.clone(), None);
+
+        assert_eq!(sequence.len(), 1000);
+        assert_eq!(sequence.prompt_token_ids(), &token_ids);
+
+        // Add completion tokens
+        for i in 1000..1100 {
+            sequence.append_token(i as u32);
+        }
+
+        assert_eq!(sequence.len(), 1100);
+        assert_eq!(sequence.num_completion_tokens(), 100);
+    }
+
+    #[test]
+    fn test_sequence_debug_formatting() {
+        let sequence = Sequence::new(vec![1, 2, 3], None);
+        let debug_str = format!("{:?}", sequence);
+
+        // Should contain key information
+        assert!(debug_str.contains("Sequence"));
+        assert!(debug_str.contains("seq_id"));
+        assert!(debug_str.contains("status"));
+        assert!(debug_str.contains("Waiting"));
+    }
+
+    #[test]
+    fn test_sequence_block_content_correctness() {
+        let token_ids: Vec<u32> = (0..300).collect();
+        let sequence = Sequence::new(token_ids.clone(), None);
+
+        // Test first block
+        let first_block = sequence.block(0);
+        assert_eq!(first_block.len(), Sequence::BLOCK_SIZE);
+        for (i, &token) in first_block.iter().enumerate() {
+            assert_eq!(token, i as u32);
+        }
+
+        // Test second block (partial)
+        let second_block = sequence.block(1);
+        assert_eq!(second_block.len(), 44); // 300 - 256 = 44
+        for (i, &token) in second_block.iter().enumerate() {
+            assert_eq!(token, (Sequence::BLOCK_SIZE + i) as u32);
+        }
+    }
+
+    #[test]
+    fn test_sequence_prompt_vs_completion_boundary() {
+        let prompt_tokens = vec![1, 2, 3, 4, 5];
+        let mut sequence = Sequence::new(prompt_tokens.clone(), None);
+
+        // All tokens are initially prompt tokens
+        assert_eq!(sequence.prompt_token_ids(), &prompt_tokens);
+        assert_eq!(sequence.completion_token_ids(), &[] as &[u32]);
+
+        // Add completion tokens
+        sequence.append_token(6);
+        sequence.append_token(7);
+        sequence.append_token(8);
+
+        // Prompt tokens should remain unchanged
+        assert_eq!(sequence.prompt_token_ids(), &prompt_tokens);
+        // Completion tokens should be the new ones
+        assert_eq!(sequence.completion_token_ids(), &[6, 7, 8]);
+        // Total length should be sum
+        assert_eq!(sequence.len(), 8);
+    }
+
+    #[test]
+    fn test_sequence_edge_case_calculations() {
+        // Test last_block_num_tokens with various sizes
+
+        // Single token
+        let seq1 = Sequence::new(vec![1], None);
+        assert_eq!(seq1.last_block_num_tokens(), 1);
+
+        // Exactly block size
+        let token_ids: Vec<u32> = (0..Sequence::BLOCK_SIZE as u32).collect();
+        let seq2 = Sequence::new(token_ids, None);
+        assert_eq!(seq2.last_block_num_tokens(), Sequence::BLOCK_SIZE);
+
+        // One more than block size
+        let token_ids: Vec<u32> = (0..(Sequence::BLOCK_SIZE + 1) as u32).collect();
+        let seq3 = Sequence::new(token_ids, None);
+        assert_eq!(seq3.last_block_num_tokens(), 1);
+    }
+
+    #[test]
+    fn test_multiple_sequences_independence() {
+        let mut seq1 = Sequence::new(vec![1, 2], None);
+        let seq2 = Sequence::new(vec![10, 20], None);
+
+        // Modify seq1
+        seq1.append_token(3);
+
+        // seq2 should be unaffected
+        assert_eq!(seq1.len(), 3);
+        assert_eq!(seq2.len(), 2);
+        assert_eq!(seq1.completion_token_ids(), &[3]);
+        assert_eq!(seq2.completion_token_ids(), &[] as &[u32]);
+    }
+
+    #[test]
+    fn test_sequence_like_trait_consistency() {
+        let mut sequence = Sequence::new(vec![1, 2, 3, 4, 5], None);
+
+        // Test trait methods consistency
+        assert_eq!(sequence.len(), 5);
+        assert_eq!(sequence.is_empty(), false);
+        assert_eq!(sequence.num_completion_tokens(), 0);
+
+        sequence.append_token(6);
+        assert_eq!(sequence.len(), 6);
+        assert_eq!(sequence.num_completion_tokens(), 1);
+    }
+}
