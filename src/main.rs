@@ -7,7 +7,7 @@ mod sampling_params;
 mod utils;
 
 use engine::block_manager::{Block, BlockManager, BlockTrait};
-use engine::sequence::{Sequence, SequenceLike}; // ⬅️ bring trait into scope
+use engine::sequence::{Sequence, SequenceTrait}; // ⬅️ bring trait into scope
 use sampling_params::SamplingParams;
 
 fn main() {

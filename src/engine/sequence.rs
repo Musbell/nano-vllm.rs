@@ -17,6 +17,8 @@ pub struct Sequence {
     seq_id: u64,
     status: SequenceStatus,
     token_ids: Vec<u32>,
+    last_token: u32,
+    num_tokens: usize,
     num_prompt_tokens: usize,
     num_cached_tokens: usize,
     block_table: Vec<u32>,
@@ -25,7 +27,7 @@ pub struct Sequence {
     ignore_eos: bool,
 }
 
-pub trait SequenceLike {
+pub trait SequenceTrait {
     const BLOCK_SIZE: usize;
 
     fn len(&self) -> usize;
@@ -35,6 +37,7 @@ pub trait SequenceLike {
     fn prompt_token_ids(&self) -> &[u32];
     fn completion_token_ids(&self) -> &[u32];
     fn num_cached_blocks(&self) -> usize;
+    fn num_blocks(&self) -> usize;
     fn last_block_num_tokens(&self) -> usize;
     fn block(&self, i: usize) -> &[u32];
     fn append_token(&mut self, token_id: u32);
@@ -48,11 +51,14 @@ impl Sequence {
 
         let params = sampling_params.unwrap_or_default();
         let num_prompt_tokens = token_ids.len();
+        let last_token = token_ids[token_ids.len() - 1];
 
         Self {
             seq_id: COUNTER.fetch_add(1, Ordering::Relaxed),
             status: SequenceStatus::Waiting,
+            last_token,
             token_ids,
+            num_tokens: num_prompt_tokens,
             num_prompt_tokens,
             num_cached_tokens: 0,
             block_table: Vec::new(),
@@ -88,7 +94,7 @@ impl Sequence {
     }
 }
 
-impl SequenceLike for Sequence {
+impl SequenceTrait for Sequence {
     const BLOCK_SIZE: usize = Sequence::BLOCK_SIZE;
 
     #[inline]
@@ -124,6 +130,11 @@ impl SequenceLike for Sequence {
     #[inline]
     fn num_cached_blocks(&self) -> usize {
         self.num_cached_tokens / Self::BLOCK_SIZE
+    }
+
+    #[inline]
+    fn num_blocks(&self) -> usize {
+        (self.num_tokens + Self::BLOCK_SIZE - 1) / Self::BLOCK_SIZE
     }
 
     #[inline]

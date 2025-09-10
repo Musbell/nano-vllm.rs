@@ -1,4 +1,6 @@
-use super::sequence::Sequence;
+use crate::engine::sequence::Sequence;
+use crate::engine::sequence::SequenceTrait;
+
 use nohash_hasher::BuildNoHashHasher;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -130,5 +132,9 @@ impl BlockManager {
         );
         self.used_block_ids.remove(&block_id);
         self.free_block_ids.push_back(block_id);
+    }
+
+    pub fn can_allocate(&self, seq: Sequence) -> bool {
+        self.free_block_ids.len() >= seq.num_blocks()
     }
 }
