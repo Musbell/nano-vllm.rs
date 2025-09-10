@@ -1,18 +1,19 @@
 use nohash_hasher::BuildNoHashHasher;
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
 use xxhash_rust::xxh3::xxh3_64;
 
 type FastMap<K, V> = FxHashMap<K, V>;
-type NoHashMap<K, V> = std::collections::HashMap<K, V, BuildNoHashHasher>;
+type NoHashMap<K, V> = std::collections::HashMap<K, V, BuildNoHashHasher<K>>;
 
 const DEFAULT_REF_COUNT: i64 = 0;
 const DEFAULT_HASH: i64 = -1;
 
 pub trait BlockTrait {
     fn new(block_id: usize) -> Self;
-    fn update(&self, hash: i64, token_ids: Vec<i64>);
-    fn reset(&self);
+    fn update(&mut self, hash: i64, token_ids: Vec<i64>);
+    fn reset(&mut self);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,12 +51,12 @@ impl BlockTrait for Block {
         }
     }
 
-    fn update(&self, hash: i64, token_ids: Vec<i64>) {
+    fn update(&mut self, hash: i64, token_ids: Vec<i64>) {
         self.hash = hash;
         self.token_ids = token_ids;
     }
 
-    fn reset(&self) {
+    fn reset(&mut self) {
         self.ref_count = 1;
         self.hash = DEFAULT_HASH;
         self.token_ids = Vec::new();
@@ -71,11 +72,17 @@ pub struct BlockManager {
 }
 
 impl BlockManager {
-    const BLOCK_SIZE: usize;
+    const BLOCK_SIZE: usize = 256;
 
     #[inline]
-    pub const fn defaults() -> Self {
-        Self {}
+    pub fn defaults() -> Self {
+        Self {
+            block_size: Self::BLOCK_SIZE,
+            blocks: Vec::new(),
+            hash_to_block_id: FastMap::default(),
+            free_block_ids: VecDeque::new(),
+            used_block_ids: FxHashSet::default(),
+        }
     }
 
     pub fn compute_hash(prefix: Option<u64>, token_ids: &[u64]) -> u64 {
@@ -94,5 +101,20 @@ impl BlockManager {
         } else {
             xxh3_64(bytes)
         }
+    }
+
+    fn allocate_block(&mut self, block_id: usize) -> &mut Block {
+        let block = &self.blocks[block_id];
+        assert!(block.ref_count == 0, "Block is already in use");
+
+        self.blocks[block_id].reset();
+
+        if let Some(pos) = self.free_block_ids.par_iter().position(|&x| x == block_id) {
+            self.free_block_ids.remove(pos);
+        }
+
+        self.used_block_ids.insert(block_id);
+
+        &mut self.blocks[block_id]
     }
 }

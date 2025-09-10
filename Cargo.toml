@@ -12,6 +12,8 @@ serde_json = "1.0.140"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 thiserror = "2.0.12"
 rayon = "1.11"
+nohash-hasher = "0.2"
+rustc-hash = "2.0"
 
 # Async & Concurrency
 tokio = { version = "1", features = ["full"] }
