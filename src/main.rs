@@ -6,7 +6,7 @@ mod models;
 mod sampling_params;
 mod utils;
 
-use engine::block_manager::{Block, BlockManager, BlockTrait};
+use engine::block_manager::{Block, BlockManager, BlockManagerTrait, BlockTrait};
 use engine::sequence::{Sequence, SequenceTrait}; // ⬅️ bring trait into scope
 use sampling_params::SamplingParams;
 

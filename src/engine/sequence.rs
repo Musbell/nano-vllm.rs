@@ -12,7 +12,7 @@ pub enum SequenceStatus {
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Sequence {
     seq_id: u64,
     status: SequenceStatus,
@@ -112,6 +112,11 @@ impl Sequence {
     pub fn get_num_cached_tokens(&self) -> usize {
         self.num_cached_tokens
     }
+
+    #[inline]
+    pub fn block_table(&self) -> &Vec<u32> {
+        &self.block_table
+    }
 }
 
 impl SequenceTrait for Sequence {
@@ -200,7 +205,7 @@ mod tests {
     //! - SequenceStatus enum functionality and equality
     //! - Sequence struct construction and validation
     //! - All getter methods and field access
-    //! - SequenceLike trait implementation and all methods
+    //! - SequenceTrait trait implementation and all methods
     //! - Block-based operations and calculations
     //! - Token manipulation and indexing
     //! - Atomic ID generation and uniqueness
@@ -461,7 +466,7 @@ mod tests {
     #[test]
     fn test_sequence_block_size_constant() {
         assert_eq!(Sequence::BLOCK_SIZE, 256);
-        assert_eq!(<Sequence as SequenceLike>::BLOCK_SIZE, 256);
+        assert_eq!(<Sequence as SequenceTrait>::BLOCK_SIZE, 256);
     }
 
     #[test]
