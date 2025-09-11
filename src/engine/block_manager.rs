@@ -5,6 +5,7 @@ use nohash_hasher::BuildNoHashHasher;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
+
 use xxhash_rust::xxh3::xxh3_64;
 
 type FastMap<K, V> = FxHashMap<K, V>;
@@ -136,5 +137,60 @@ impl BlockManager {
 
     pub fn can_allocate(&self, seq: Sequence) -> bool {
         self.free_block_ids.len() >= seq.num_blocks()
+    }
+
+    pub fn allocate(&mut self, seq: &mut Sequence) {
+        assert!(seq.block_table_is_empty(), "Block table should be empty");
+
+        let mut h: Option<u64> = None;
+        let mut cache_miss = false;
+
+        (0..seq.num_blocks()).for_each(|i| {
+            let token_ids: Vec<u32> = seq.block(i).to_vec();
+
+            h = if token_ids.len() == Self::BLOCK_SIZE {
+                let token_ids_u64: Vec<u64> = token_ids.par_iter().map(|&x| x as u64).collect();
+                Some(Self::compute_hash(h, &token_ids_u64))
+            } else {
+                None
+            };
+
+            let mut block_id = h
+                .and_then(|hash| self.hash_to_block_id.get(&(hash as i64)).copied())
+                .unwrap_or(usize::MAX);
+
+            if block_id == usize::MAX {
+                cache_miss = true;
+            } else {
+                let block_token_ids: Vec<u32> = self.blocks[block_id]
+                    .token_ids
+                    .iter()
+                    .map(|&x| x as u32)
+                    .collect();
+                if block_token_ids != token_ids {
+                    cache_miss = true;
+                }
+            }
+
+            if cache_miss {
+                block_id = self.free_block_ids[0];
+                let _block = self.allocate_block(block_id);
+            } else {
+                seq.add_cached_tokens(Self::BLOCK_SIZE);
+                if self.used_block_ids.contains(&block_id) {
+                    let block = &mut self.blocks[block_id];
+                    block.ref_count += 1;
+                } else {
+                    let _block = self.allocate_block(block_id);
+                }
+            }
+
+            if let Some(hash) = h {
+                let token_ids_i64: Vec<i64> = token_ids.par_iter().map(|&x| x as i64).collect();
+                self.blocks[block_id].update(hash as i64, token_ids_i64);
+                self.hash_to_block_id.insert(hash as i64, block_id);
+            }
+            seq.push_block_id(block_id as u32);
+        });
     }
 }

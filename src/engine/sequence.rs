@@ -92,6 +92,26 @@ impl Sequence {
     pub fn last_token(&self) -> Option<u32> {
         self.token_ids.last().copied()
     }
+
+    #[inline]
+    pub fn block_table_is_empty(&self) -> bool {
+        self.block_table.is_empty()
+    }
+
+    #[inline]
+    pub fn push_block_id(&mut self, block_id: u32) {
+        self.block_table.push(block_id);
+    }
+
+    #[inline]
+    pub fn add_cached_tokens(&mut self, count: usize) {
+        self.num_cached_tokens += count;
+    }
+
+    #[inline]
+    pub fn get_num_cached_tokens(&self) -> usize {
+        self.num_cached_tokens
+    }
 }
 
 impl SequenceTrait for Sequence {
