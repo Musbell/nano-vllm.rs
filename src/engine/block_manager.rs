@@ -193,4 +193,8 @@ impl BlockManager {
             seq.push_block_id(block_id as u32);
         });
     }
+
+    pub fn can_append(&self, seq: Sequence) -> bool {
+        self.free_block_ids.len() >= (seq.len() % Self::BLOCK_SIZE == 1) as usize
+    }
 }
